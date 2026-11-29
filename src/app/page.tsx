@@ -3,6 +3,7 @@ import React from "react";
 import {useMemo,useRef,useState} from "react";
 import {searchCourses} from "../lib/catalog";
 import {buildReport} from "../lib/report-builder";
+import {runPool} from "../lib/pool";
 import {pivotYears} from "../lib/pivot";
 import Dashboard from "./dashboard";
 export type Row=Record<string,string|number|null>;
@@ -12,11 +13,35 @@ const dimensionColumns=[{key:"name",label:"Kierunek"},{key:"institution",label:"
 const value=(v:unknown)=>v==null?"b.d.":String(v);
 export default function Home(){
  const [tab,T]=useState(0),[query,Q]=useState(""),[courses,C]=useState<Course[]>([]),[selected,S]=useState<Course[]>([]),[busy,B]=useState(false),[searching,SS]=useState(false),[error,E]=useState(""),[info,I]=useState(""),[from,F]=useState("2020"),[to,To]=useState("2025"),[rows,R]=useState<Row[]>([]),[notes,N]=useState<string[]>([]),[sources,Src]=useState<{label:string;url:string}[]>([]),[progress,P]=useState(""),[sex,Sex]=useState("Ogółem"),[form,Form]=useState("Wszystkie"),[filters,Filters]=useState<Record<string,string[]>>({}),[open,O]=useState(""),[filterSearch,FS]=useState(""),[sort,Sort]=useState({key:"name",asc:true}),[page,Page]=useState(0);
+ const [logs,Logs]=useState<{time:string;message:string}[]>([]);const [active,Active]=useState(0);const running=useRef(false);
+ function log(message:string){const time=new Date().toLocaleTimeString("pl-PL",{hour12:false});Logs(old=>[{time,message},...old].slice(0,1000));}
  const cancel=useRef(false); const [completed,Completed]=useState(0),[total,Total]=useState(0);
  async function search(e:React.FormEvent){e.preventDefault();if(query.trim().length<2){E("Wpisz co najmniej 2 znaki.");return;}SS(true);E("");try{const d=searchCourses(query);C(d.courses);I(d.note||"");}catch(e){E(String(e));}finally{SS(false);}}
  function toggle(c:Course){if(selected.some(x=>x.id===c.id))S(selected.filter(x=>x.id!==c.id));else if(selected.length<150)S([...selected,c]);else E("Limit jednego zestawienia wynosi 150 kierunków.");}
- async function build(){if(!selected.length)return;if(!/^\d{4}$/.test(from)||!/^\d{4}$/.test(to)||+from>+to||+from<2000||+to>2100||+to-+from>30){E("Wybierz poprawny zakres: 2000–2100, maksymalnie 31 lat.");return;}B(true);E("");cancel.current=false;R([]);N([]);Src([]);Filters({});Page(0);Completed(0);Total(selected.length);const all:Row[]=[];const ns=new Set<string>();const ss=new Map<string,{label:string;url:string}>();let failed=0;
- try{for(let i=0;i<selected.length&&!cancel.current;i++){P("Pobieranie "+(i+1)+" / "+selected.length+" · "+selected[i].name);try{const d=await buildReport({courses:[selected[i]],from:+from,to:+to,sex:"detailed",form:"detailed",level:"all",metrics:metrics.map(m=>m.key)});all.push(...d.rows);d.notes.forEach((n:string)=>ns.add(n));d.sources.forEach((s:{label:string;url:string})=>ss.set(s.url,s));R([...all]);}catch(e){failed++;ns.add(selected[i].name+" / "+selected[i].institution+": "+String(e));}N([...ns]);Src([...ss.values()]);Completed(i+1);}P((cancel.current?"Zatrzymano. ":"Gotowe. ")+all.length+" wierszy źródłowych"+(failed?" · nie pobrano grup: "+failed:""));}finally{B(false);}}
+ async function build(){
+ if(running.current||!selected.length)return;
+ if(!/^\d{4}$/.test(from)||!/^\d{4}$/.test(to)||+from>+to||+from<2000||+to>2100||+to-+from>30){E("Wybierz poprawny zakres: 2000–2100, maksymalnie 31 lat.");return;}
+ const batch=[...selected];running.current=true;B(true);E("");cancel.current=false;R([]);N([]);Src([]);Filters({});Page(0);Completed(0);Total(batch.length);Active(0);Logs([]);T(0);
+ P("Przygotowanie kolejki — do 5 kierunków jednocześnie.");
+ log("Rozpoczęto pobieranie "+batch.length+" grup, lata "+from+"–"+to+". Limit: 5 równoległych kierunków.");
+ requestAnimationFrame(()=>window.scrollTo({top:0,behavior:"smooth"}));
+ const results:Row[][]=Array.from({length:batch.length},()=>[]);const ns=new Set<string>();const ss=new Map<string,{label:string;url:string}>();let done=0,failed=0,inFlight=0;
+ try{
+ await runPool(batch,5,async(course,index)=>{
+ const name=course.name+" · "+course.institution+" · "+course.level;
+ inFlight++;Active(inFlight);log("START: "+name);
+ try{
+ const d=await buildReport({courses:[course],from:+from,to:+to,sex:"detailed",form:"detailed",level:"all",metrics:metrics.map(m=>m.key)},message=>log(name+" — "+message));
+ results[index]=d.rows;d.notes.forEach(n=>ns.add(n));d.sources.forEach(s=>ss.set(s.url,s));R(results.flat());
+ const warnings=d.notes.filter(n=>/Błąd|Nie pobrano|Brak jednoznacznego/.test(n));warnings.forEach(n=>log("UWAGA: "+n));
+ log("ZAKOŃCZONO: "+name+" · "+d.rows.length+" wierszy"+(warnings.length?" · uwagi: "+warnings.length:""));
+ }catch(e){failed++;const message=name+": "+String(e);ns.add(message);log("BŁĄD: "+message);}
+ finally{done++;inFlight--;Active(inFlight);Completed(done);N([...ns]);Src([...ss.values()]);P((cancel.current?"Zatrzymywanie — czekam na aktywne kierunki. ":"")+"Zakończono "+done+" / "+batch.length+" grup.");}
+ },()=>cancel.current);
+ const summary=(cancel.current?"Zatrzymano. ":"Gotowe. ")+done+" / "+batch.length+" grup · "+results.flat().length+" wierszy źródłowych"+(failed?" · błędy grup: "+failed:"");
+ P(summary);log(summary);
+ }finally{running.current=false;B(false);Active(0);}
+ }
  const rawScoped=useMemo(()=>rows.filter(r=>(sex==="split"?r.sex!=="Ogółem":r.sex===sex)&&(form==="split"?r.form!=="Wszystkie":r.form===form)),[rows,sex,form]);
  const pivot=useMemo(()=>pivotYears(rawScoped,metrics),[rawScoped]);
  const scoped=pivot.rows; const columns=[...dimensionColumns,...pivot.years.map(y=>({key:"y"+y,label:String(y)}))];
@@ -25,7 +50,7 @@ export default function Home(){
  const options=open?[...new Set(scoped.map(r=>value(r[open])))].sort((a,b)=>a.localeCompare(b,"pl",{numeric:true})):[];
  return <><header><a className="brand" href="./">studia <span>/ dane</span></a><span>RAD-on · analizy kierunków</span><a href="https://radon.nauka.gov.pl/raporty" target="_blank" rel="noreferrer">Źródło danych ↗</a></header>
  <nav aria-label="Etapy analizy">{["01  Wybór kierunków","02  Tabela danych","03  Dashboard"].map((n,i)=><button key={n} aria-current={tab===i?"page":undefined} className={tab===i?"active":""} disabled={i>0&&(busy||!rows.length)} onClick={()=>T(i)}>{n}{i===0&&<b>{selected.length}/150</b>}</button>)}</nav>
- <main>{(busy||progress)&&<div className={"download-status "+(busy?"running":"finished")} role="status" aria-live="polite"><div><strong>{busy?"Trwa pobieranie danych z RAD-on":"Pobieranie zakończone"}</strong><p>{progress}</p><progress max={total||1} value={completed}/><span> {completed} / {total} grup</span></div>{busy?<button onClick={()=>{cancel.current=true;P("Zatrzymywanie po bieżącym kierunku…");}}>Zatrzymaj pobieranie</button>:tab===0&&<button className="primary" disabled={!rows.length} onClick={()=>T(1)}>Przejdź do tabeli danych</button>}</div>}{error&&<div role="alert" className="error">{error}<button onClick={()=>E("")}>×</button></div>}
+ <main>{(busy||progress)&&<div className={"download-status "+(busy?"running":"finished")} role="status" aria-live="polite"><div className="download-content"><strong>{busy?"Trwa pobieranie danych z RAD-on":"Pobieranie zakończone"}</strong><p>{progress} {busy&&<b>Aktywne: {active} / 5</b>}</p><progress max={total||1} value={completed}/><span> {completed} / {total} grup</span><div className="download-log" role="log" aria-label="Dziennik pobierania — najnowsze wpisy na górze" aria-live="off">{logs.map((entry,i)=><div key={logs.length-i+entry.time+entry.message}><time>{entry.time}</time><span>{entry.message}</span></div>)}</div></div>{busy?<button onClick={()=>{if(!cancel.current){cancel.current=true;P("Zatrzymywanie — czekam na aktywne kierunki.");log("Zlecono zatrzymanie. Nie uruchamiam kolejnych grup; kończę maksymalnie 5 aktywnych.");}}}>Zatrzymaj pobieranie</button>:tab===0&&<button className="primary" disabled={!rows.length} onClick={()=>T(1)}>Przejdź do tabeli danych</button>}</div>}{error&&<div role="alert" className="error">{error}<button onClick={()=>E("")}>×</button></div>}
  {tab===0&&<section className="panel"><div className="heading"><div><p className="eyebrow">TWÓJ ZAKRES ANALIZY</p><h1>Wybierz kierunki studiów</h1><p>Wyszukuj kolejne nazwy i dodawaj wyniki do wspólnego zestawienia.</p></div><span className="badge">{selected.length} / 150 wybranych</span></div>
  <form className="toolbar" onSubmit={search}><input aria-label="Nazwa kierunku" placeholder="Nazwa lub fragment, np. informatyka…" value={query} onChange={e=>Q(e.target.value)}/><button className="primary" disabled={searching}>{searching?"Szukam…":"Szukaj"}</button><button type="button" onClick={()=>{const next=[...selected,...courses.filter(c=>!selected.some(s=>s.id===c.id))];S(next.slice(0,150));if(next.length>150)E("Dodano wyniki do limitu 150. Pozostałe nie zostały zaznaczone.");}}>Zaznacz wyniki</button><button type="button" onClick={()=>S([])}>Wyczyść wybór</button></form>
  <div className="catalog"><table><thead><tr><th>Wybór</th><th>Kierunek</th><th>Uczelnia</th><th>Poziom</th><th>Profil</th><th>Miasto</th></tr></thead><tbody>{courses.map(c=><tr key={c.id} className={selected.some(s=>s.id===c.id)?"chosen":""}><td><input aria-label={"Wybierz "+c.name+" "+c.institution} type="checkbox" checked={selected.some(s=>s.id===c.id)} onChange={()=>toggle(c)}/></td>{[c.name,c.institution,c.level,c.profile,c.city].map((v,i)=><td key={i} title={v}>{v}</td>)}</tr>)}</tbody></table>{!courses.length&&<div className="empty">Wpisz nazwę kierunku, aby zobaczyć wyniki.</div>}</div><p className="hint">{courses.length} wyników · {info}</p>

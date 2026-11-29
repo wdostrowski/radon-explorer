@@ -39,3 +39,7 @@ npm run build
 Po zmianach wgraj do repozytorium zaktualizowany katalog docs. Gotowej wersji nie trzeba budować samodzielnie.
 
 Dokumentacja publikacji: https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site
+
+## Aktualizacja 29.11.2026
+
+Pobieranie maksymalnie 5 kierunków równolegle. Górny panel pokazuje dziennik z lokalną godziną, etapem, zakończeniami i błędami (ostatnie 1000 wpisów, najnowsze na górze). Przycisk pobierania przewija stronę na górę. Lista kierunków rośnie z liczbą wyników, bez pionowego przewijania wewnątrz listy. Zatrzymanie nie uruchamia nowych grup, ale kończy aktywne.

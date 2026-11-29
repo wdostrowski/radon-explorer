@@ -14,3 +14,12 @@
 .chart-controls .series-editor{grid-column:1/-1}.chart-controls label{font-size:13px}
 @media(max-width:1100px){.dashboard-layout{grid-template-columns:1fr}.chart-controls{grid-template-columns:repeat(3,minmax(0,1fr))}.chart-controls>details{grid-column:1/-1}}
 @media(max-width:650px){.chart-controls{grid-template-columns:1fr 1fr}.download-status{flex-direction:column;align-items:stretch}}
+
+.catalog{max-height:none;overflow-x:auto}
+.selected-list{max-height:none;overflow:visible}
+.download-status{align-items:flex-start}
+.download-content{flex:1;min-width:0}
+.download-log{margin-top:16px;max-height:300px;overflow:auto;background:#fff;border:1px solid #e1d8b6;border-radius:6px;padding:8px 12px;font-size:12px}
+.download-log>div{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid #edf0f4;line-height:1.5}
+.download-log time{font-variant-numeric:tabular-nums;color:#637188;flex:none}
+.download-log span{overflow-wrap:anywhere;color:#263d59}

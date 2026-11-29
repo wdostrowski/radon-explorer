@@ -6,7 +6,7 @@ const match=(r:Report,id:string,name:string)=>r.params.find(p=>p.id===id)?.enumV
 const years=(r:Report)=>{const chartYears=r.sections.find(s=>s.id==='chart_1.0')?.datasets?.[0]?.data.map(p=>Number(p.x)).filter(y=>Number.isInteger(y)&&y>=2000&&y<=2100);return chartYears?.length?chartYears:r.params.find(p=>p.id==='year')?.enumValues?.map(e=>Number(e.value))||[];};
 function point(r:Report,section:string,label:string|undefined,x:string):number|null{const s=r.sections.find(s=>s.id===section);const ds=label?s?.datasets?.find(d=>normalize(d.label)===normalize(label)):s?.datasets?.[0];const p=ds?.data.find(p=>normalize(String(p.x))===normalize(x));return typeof p?.y==='number'&&Number.isFinite(p.y)?p.y:null;}
 export function validate(o:Options){if(!o||!Array.isArray(o.courses)||!o.courses.length||o.courses.length>1)throw Error('Każde zapytanie powinno zawierać jeden kierunek.');if(!Number.isInteger(o.from)||!Number.isInteger(o.to)||o.from>o.to||o.from<2000||o.to>2100||o.to-o.from>30)throw Error('Wybierz poprawny zakres, maksymalnie 31 lat.');if(!['all','split','detailed','female','male'].includes(o.sex)||!['all','split','detailed','full','part'].includes(o.form)||!['all','split','first','second','long'].includes(o.level))throw Error('Niepoprawne filtry.');if(!Array.isArray(o.metrics)||!o.metrics.length||o.metrics.some(m=>!['candidates','admitted','students','graduates'].includes(m)))throw Error('Niepoprawne wskaźniki.');for(const c of o.courses)if(['id','name','institution','level','profile'].some(k=>typeof c[k as keyof Course]!=='string'||String(c[k as keyof Course]).length>500))throw Error('Niepoprawny kierunek.');}
-export async function buildReport(o:Options){
+export async function buildReport(o:Options,onProgress:(message:string)=>void=()=>{}){
  validate(o);const course=o.courses[0];const rows:Row[]=[];const notes=new Set<string>();const sources:{label:string;url:string}[]=[];
  const levelCode=({'pierwszego stopnia':1,'drugiego stopnia':2,'jednolite magisterskie':3} as Record<string,number>)[normalize(course.level)];
  const wantedLevel=({first:1,second:2,long:3} as Record<string,number>)[o.level];
@@ -18,6 +18,7 @@ export async function buildReport(o:Options){
  const tasks=[['students','studenci_kierunki'],['graduates','absolwenci_kierunki'],['recruitment','rekrutacja']] as const;
  const reports:Partial<Record<'students'|'graduates'|'recruitment',Report>>={};
  for(const [key,tag] of tasks){if(key==='recruitment'?!o.metrics.some(m=>['candidates','admitted'].includes(m)):!o.metrics.includes(key))continue;
+ onProgress("Odczyt raportu i słowników: "+key);
  try{let r:Report;if(key==='recruitment'){// Use the institution comparison, not the group comparison.
  const {radon}=await import('./radon');const list=await radon<{data:{id:string}[]}>('/opendata/report/list?published=true');const id=list.data.filter(x=>/^porownanie_uczelnie_rekrutacja_\d+$/.test(x.id)).sort((a,b)=>b.id.localeCompare(a.id))[0]?.id;if(!id)throw Error('Brak raportu rekrutacji.');r=await execute(id);
  }else r=await latestReport(tag);reports[key]=r;sources.push({label:r.title,url:ORIGIN+'/raporty/'+r.id});const available=years(r);notes.add(`${r.title}: dostępne lata ${available.sort().join(', ')}.`);
@@ -28,12 +29,14 @@ export async function buildReport(o:Options){
  for(const key of ['students','graduates'] as const){const base=reports[key];if(!base)continue;const hash=match(base,'studies_name_hash',course.name),institution=match(base,'main_institution_id',course.institution);
  if(hash===undefined||institution===undefined){notes.add(`Brak jednoznacznego dopasowania „${course.name}” / „${course.institution}” do słownika raportu ${key==='students'?'studentów':'absolwentów'}. Nie użyto przybliżonego dopasowania.`);continue;}
  const params=[{id:'studies_name_hash',value:[hash]},{id:'main_institution_id',value:[institution]},{id:'poziom_studiow',value:[levelCode]},{id:'profil_studiow',value:[profileCode]}];if(formValue!==undefined)params.push({id:'tryb_studiow',value:[formValue]});
+ onProgress((key==='students'?'Studenci':'Absolwenci')+' · forma: '+(form==='full'?'stacjonarne':form==='part'?'niestacjonarne':'wszystkie'));
  try{values[key]=await execute(base.id,params);}catch(e){notes.add(`Błąd pobierania ${key} dla ${course.name}: ${e instanceof Error?e.message:'RAD-on'}.`);}}
  const recruitment=reports.recruitment;const recruitmentByYear=new Map<number,Report>();
  if(recruitment){const hash=match(recruitment,'studies_name',course.name),institution=match(recruitment,'institution_id_rou',course.institution);
  if(hash===undefined||institution===undefined)notes.add(`Brak jednoznacznego dopasowania „${course.name}” / „${course.institution}” w raporcie rekrutacji.`);
  else for(const year of years(recruitment).filter(y=>y>=o.from&&y<=o.to)){
  const params=[{id:'studies_name',value:[hash]},{id:'institution_id_rou',value:[institution]},{id:'education_level',value:[levelCode]},{id:'education_profile',value:[profileCode]},{id:'year',value:[year]}];if(formValue!==undefined)params.push({id:'education_form',value:[formValue]});
+ onProgress('Rekrutacja '+year+' · forma: '+(form==='full'?'stacjonarne':form==='part'?'niestacjonarne':'wszystkie'));
  try{recruitmentByYear.set(year,await execute(recruitment.id,params));}catch(e){notes.add(`Błąd rekrutacji ${year} dla ${course.name}: ${e instanceof Error?e.message:'RAD-on'}.`);}}}
  for(let year=o.from;year<=o.to;year++)for(const sex of sexes){
  const sexLabel=sex==='female'?'kobieta':sex==='male'?'mężczyzna':undefined;
