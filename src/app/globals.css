@@ -23,3 +23,15 @@
 .download-log>div{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid #edf0f4;line-height:1.5}
 .download-log time{font-variant-numeric:tabular-nums;color:#637188;flex:none}
 .download-log span{overflow-wrap:anywhere;color:#263d59}
+
+.dashboard-wide,.dashboard-preset{grid-column:1/-1}
+.dashboard-wide{border:1px solid #dce3ec;border-radius:7px;padding:14px;margin:0}
+.dashboard-wide legend{font-weight:600;color:#4f6077;padding:0 5px}
+.chart-controls .check-row{display:flex;flex-direction:row;align-items:flex-start;gap:10px;margin:8px 0;font-weight:400}
+.check-row input[type=checkbox]{flex:none;margin-top:2px}
+.check-row small{display:block;font-size:11px;color:#718096;line-height:1.5;margin-top:4px}
+.chart-controls .course-selection[open]{display:block}
+.chart-controls .course-selection>input{width:100%}
+.chart-course-option{border-bottom:1px solid #e4e9ef;padding:7px 0}
+.chart-course-option select{width:100%;margin-bottom:8px;font-size:12px}
+.dashboard-preset{background:#edf3fc;color:#001b4d;font-weight:600}

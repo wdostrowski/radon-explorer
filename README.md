@@ -43,3 +43,13 @@ Dokumentacja publikacji: https://docs.github.com/en/pages/getting-started-with-g
 ## Aktualizacja 29.11.2026
 
 Pobieranie maksymalnie 5 kierunków równolegle. Górny panel pokazuje dziennik z lokalną godziną, etapem, zakończeniami i błędami (ostatnie 1000 wpisów, najnowsze na górze). Przycisk pobierania przewija stronę na górę. Lista kierunków rośnie z liczbą wyników, bez pionowego przewijania wewnątrz listy. Zatrzymanie nie uruchamia nowych grup, ale kończy aktywne.
+
+## Rozbudowany dashboard
+
+- W sekcji „Kierunki na wykresie” zaznacz konkretne kierunki. Lista rozróżnia uczelnię, poziom i profil; wyszukiwanie zawęża listę, nie zmienia zaznaczenia.
+- Przycisk „Przyjęci i absolwenci — obok siebie” ustawia dwie serie oraz kolumny grupowane: dwa słupki w każdym roku dla sumy zaznaczonych kierunków.
+- „Wybrane wskaźniki” pozwala wybrać dowolny zestaw wskaźników.
+- „Własne grupy kierunków”: dodaj grupy, nadaj im nazwy, następnie przypisz kierunki do grup za pomocą pól pod nazwami kierunków. Grupa stanowi jedną serię dla wybranego wskaźnika.
+- „Własne grupy × wskaźniki”: każda para grupa–wskaźnik jest osobną serią, np. przyjęci i absolwenci dla dwóch grup.
+- Nieprzypisane lub odznaczone kierunki nie wchodzą do grup. Kierunek może być przypisany tylko do jednej grupy. Filtry uczelni, poziomu, płci, formy i lat nadal obowiązują.
+- Braki danych pozostają brakami; niepełne sumy są sygnalizowane. Ustawienia grup są zachowane przy przełączaniu zakładek, ale nie po odświeżeniu strony.
